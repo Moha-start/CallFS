@@ -1,0 +1,68 @@
+#include <assert.h>
+#include <string.h>
+#include <stdlib.h>
+#include "mouve.h"
+
+void interactive_shell(fonction ** fonctions,size_t size){
+    fonction * current=fonctions[size-1];
+    fonction * stack[512];
+    int top=0;
+    char line[256];
+    stack[top]=current;
+    printf("\n=== \033[1;33mGraphe Interactif\033[0m ===\n");
+    printf("Commandes :\n");
+    printf("  \033[1mls\033[0m              : Lister les fonctions appelées\n");
+    printf("  \033[1mls <numero>\033[0m     : Aperçu des sous-fonctions (1 niveau)\n");
+    printf("  \033[1mcd <numero>\033[0m     : Entrer dans une fonction\n");
+    printf("  \033[1mcd ..\033[0m           : Revenir en arrière\n");
+    //printf("  \033[1mline <numero>\033[0m   : Afficher à quelles lignes cette fonction est appelée\n");
+    //printf("  \033[1mhelp\033[0m            : Afficher la doc de la fonction courante\n");
+    //printf("  \033[1mhelp <numero>\033[0m   : Afficher la doc d'une sous-fonction\n");
+    printf("  \033[1mq/quit/exit\033[0m     : Quitter\n\n");
+    while(true){
+        printf("\033[1;32m[%s]\033[0m  ", current->name);
+        
+        if (!fgets(line, sizeof(line), stdin)) break;
+        line[strcspn(line, "\n")] = 0;
+        if (strlen(line) == 0) continue;
+
+        char cmd[256] = {0}, arg[256] = {0};
+        sscanf(line, "%s %s", cmd, arg);
+        if (strcmp(cmd, "exit") == 0 || strcmp(cmd, "quit") == 0 || strcmp(cmd, "q") == 0) {
+            break;
+        }
+        if(strcmp(cmd,"cd")==0){
+            if(strcmp(arg,"..")==0){
+                if(top>0) current=stack[--top];
+                else printf("you are at the main fonction\n");
+                
+            }else{
+                int index=atoi(arg);
+                if(index==0) printf("you have giving a bad number");
+                else{
+                    current=current->calls[index-1];
+                    top++;
+                    stack[top]=current;
+                }
+            }
+        }else if(strcmp(cmd,"ls")==0){
+            if(arg[0]=='\0') printFonctions(current);
+            else{
+                int index=atoi(arg);
+                if(index==0) printf("you have giving a bad number");
+                else printFonctions(current->calls[index-1]);
+            }
+        }
+
+    }
+}
+void printFonctions(fonction * current){
+    assert(current);
+    printf("  \033[1m%s\033[0m : \n",current->name);
+    if(current->size==0){
+        printf("    \033[1mthis fonction don't call any others\033[0m \n");
+    }
+    for (size_t i=0;i<current->size;i++){
+        printf("    %zu -> %s\n",i+1,current->calls[i]->name);
+    }
+}
