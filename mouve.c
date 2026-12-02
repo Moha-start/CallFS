@@ -52,10 +52,21 @@ void interactive_shell(fonction ** fonctions,size_t size){
                 if(index==0) printf("you have giving a bad number");
                 else printFonctions(current->calls[index-1]);
             }
+        }else if(strcmp(cmd,"line")==0){
+            if(arg[0]=='\0'){
+                for (size_t index =0;index<current->size;index++){
+                    printf("    \033[1m%s\033[0m -> %zu \n",current->calls[index]->name,current->lines[index]);
+                }
+            }else {
+                int index=atoi(arg);
+                if(index==0) printf("you have giving a bad number\n");
+                else printf("    \033[1m%s\033[0m -> %zu\n",current->calls[index-1]->name,current->lines[index-1]);
+            }
         }
 
     }
 }
+
 void printFonctions(fonction * current){
     assert(current);
     printf("  \033[1m%s\033[0m : \n",current->name);
@@ -63,6 +74,6 @@ void printFonctions(fonction * current){
         printf("    \033[1mthis fonction don't call any others\033[0m \n");
     }
     for (size_t i=0;i<current->size;i++){
-        printf("    %zu -> %s\n",i+1,current->calls[i]->name);
+        printf("    \033[1m%zu\033[0m -> %s\n",i+1,current->calls[i]->name);
     }
 }

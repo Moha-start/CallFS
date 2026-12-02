@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include "str.h"
+#include "CLI.h"
 
 uint sizeword(char * phrase,int ind){
     uint size=0;

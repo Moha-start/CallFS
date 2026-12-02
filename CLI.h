@@ -23,15 +23,24 @@ typedef unsigned int uint;
 
 typedef struct CallData { 
     char ***calls;
-    size_t *lines;
+    size_t **lines;
 } CallData;
 
 typedef struct fonction {
     char *name;
     struct fonction **calls;
-    size_t line;
+    size_t *lines;
     size_t size;
 } fonction;
+
+
+typedef struct flags {
+    bool include_headers;
+    bool include_files;
+    bool allow_duplicates;
+    bool allow_c_functions;
+    int max_depth;
+} flags;
 
 /**
  * @brief Prints the contents of a file stream line by line to standard output.
@@ -44,7 +53,7 @@ typedef struct fonction {
 void ls(FILE *f);
 
 
-
+void trait_word(char *word, char **names, char ***fonctions, size_t **lines, size_t current_line, size_t *indexfonctions, size_t *fonctionssize);
 
 /**
  * @brief Extracts unique user-defined function names from a C source file.
@@ -116,7 +125,7 @@ void freeMidtern(CallData *call_data, char **names, size_t size, FILE *f);
  *         into @p names. The caller is responsible for freeing the returned
  *         array itself, but not the strings it points to.
  */
-void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size, char ***out_calls);
+void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size, char ***out_calls, size_t **out_lines);
 
 /**
  * @brief Resolves string-based call lists into direct @ref fonction pointers.
@@ -161,5 +170,27 @@ void fillFonctions(CallData *call_data, fonction **fonctions, char **names, size
  *          @p argv[1] cannot be opened.
  */
 fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions);
+/**
+ * @brief Prints the CLI usage and options help message to stdout.
+ *
+ * @param prog_name Executable name (typically argv[0]).
+ */
+void printHelp(const char *prog_name);
 
+/**
+ * @brief Parses CLI flags into the global FLAGS struct and returns the target file path.
+ *
+ * Exits with EXIT_SUCCESS if -h/--help is passed, or EXIT_FAILURE on invalid
+ * options or a missing file argument.
+ *
+ * @param argc Argument count passed to main().
+ * @param argv Argument vector passed to main().
+ * @return Pointer to the C source file path string in argv.
+ */
+const char *parseArgs(int argc, char *argv[]);
+
+/**
+ * @brief Prints the active flag configuration to stdout.
+ */
+void printFlags(void);
 #endif /* CLI_H */
