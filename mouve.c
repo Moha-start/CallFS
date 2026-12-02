@@ -15,7 +15,8 @@ void interactive_shell(fonction ** fonctions,size_t size){
     printf("  \033[1mls <numero>\033[0m     : Aperçu des sous-fonctions (1 niveau)\n");
     printf("  \033[1mcd <numero>\033[0m     : Entrer dans une fonction\n");
     printf("  \033[1mcd ..\033[0m           : Revenir en arrière\n");
-    //printf("  \033[1mline <numero>\033[0m   : Afficher à quelles lignes cette fonction est appelée\n");
+    printf("  \033[1mline <numero>\033[0m   : Afficher à quelles lignes cette fonction est appelée\n");
+    printf("  \033[1mline\033[0m   : Afficher à quelles lignes tous les fonction sont appelée\n");
     //printf("  \033[1mhelp\033[0m            : Afficher la doc de la fonction courante\n");
     //printf("  \033[1mhelp <numero>\033[0m   : Afficher la doc d'une sous-fonction\n");
     printf("  \033[1mq/quit/exit\033[0m     : Quitter\n\n");

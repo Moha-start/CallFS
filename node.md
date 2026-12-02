@@ -7,7 +7,7 @@
     - [x] ls <numero>     : Aperçu des sous-fonctions (1 niveau)
     - [x] cd <numero>     : Entrer dans une fonction
     - [x] cd ..           : Revenir en arrière
-    - [ ] line <numero>   : Afficher à quelles lignes cette fonction est appelée
+    - [x] line <numero>   : Afficher à quelles lignes cette fonction est appelée
     - [ ] help            : Afficher la doc de la fonction courante
     - [ ] help <numero>   : Afficher la doc d'une sous-fonction
-    - [ ] q/quit/exit     : Quitter
+    - [x] q/quit/exit     : Quitter
