@@ -10,6 +10,11 @@
 #ifndef STR_H
 #define STR_H
 
+// @../CLI.c
+// @../CLI.h
+// @../mouve.c
+// @../mouve.h
+
 #include <stdbool.h>
 
 /** @brief Convenience alias for unsigned int used across string utilities. */

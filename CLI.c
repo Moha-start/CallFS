@@ -5,24 +5,23 @@
 #include <stdbool.h>
 #include "str.h"
 #include "CLI.h"
-flags FLAGS = {
+
+flags flages = {
     .include_headers = false,
     .include_files = false,
     .allow_duplicates = false,
     .allow_c_functions = false,
     .max_depth = -1
 };
+char *Fname = NULL;
 
-
-void ls(FILE * f){
+void ls(FILE *f) {
     char line[256];
     while (fgets(line, sizeof(line), f) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
         printf("%s\n", line);
     }
 }
-
-
 
 char **getFonctionNames(FILE *f, size_t *size) {
     char **names = malloc(2 * 255 * sizeof(char *));
@@ -63,7 +62,7 @@ static void free_words(char **words) {
     free(words);
 }
 
-void trait_word(char *word, char **names, char ***fonctions, size_t **lines, size_t current_line, size_t *indexfonctions, size_t *fonctionssize) {
+void trait_word(char *word, char **names, char ***fonctions, size_t **lines,size_t current_line, size_t *indexfonctions, size_t *fonctionssize) {
     size_t len = strlen(word);
 
     if (len >= 2 && word[0] == '(' && word[len - 1] == ')') {
@@ -80,7 +79,7 @@ void trait_word(char *word, char **names, char ***fonctions, size_t **lines, siz
         free(inner);
     } else {
         char *fonc = existe_fonc(names, word);
-        
+
         if (fonc != NULL && !existe(*fonctions, fonc, *indexfonctions)) {
             if (*indexfonctions >= *fonctionssize) {
                 *fonctionssize *= 2;
@@ -96,7 +95,7 @@ void trait_word(char *word, char **names, char ***fonctions, size_t **lines, siz
     }
 }
 
-void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size, char ***out_calls, size_t **out_lines) {
+void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size,char ***out_calls, size_t **out_lines) {
     assert(size);
     assert(out_calls);
     assert(out_lines);
@@ -156,7 +155,7 @@ void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size
 
         free_words(words);
     }
-    
+
     fonctions = realloc(fonctions, (*size + 1) * sizeof(char *));
     assert(fonctions);
     fonctions[*size] = NULL;
@@ -232,13 +231,13 @@ const char *parseArgs(int argc, char *argv[]) {
             printHelp(argv[0]);
             exit(EXIT_SUCCESS);
         } else if (strcmp(arg, "-H") == 0 || strcmp(arg, "--headers") == 0) {
-            FLAGS.include_headers = true;
+            flages.include_headers = true;
         } else if (strcmp(arg, "-i") == 0 || strcmp(arg, "--include") == 0) {
-            FLAGS.include_files = true;
+            flages.include_files = true;
         } else if (strcmp(arg, "-D") == 0 || strcmp(arg, "--duplicates") == 0) {
-            FLAGS.allow_duplicates = true;
+            flages.allow_duplicates = true;
         } else if (strcmp(arg, "-c") == 0 || strcmp(arg, "--c-functions") == 0) {
-            FLAGS.allow_c_functions = true;
+            flages.allow_c_functions = true;
         } else if (strcmp(arg, "-d") == 0 || strcmp(arg, "--depth") == 0) {
             if (i + 1 >= argc) {
                 fprintf(stderr, "error: %s requires a numeric DEPTH argument\n", arg);
@@ -250,7 +249,7 @@ const char *parseArgs(int argc, char *argv[]) {
                 fprintf(stderr, "error: invalid depth value '%s' (must be a positive integer)\n", argv[i]);
                 exit(EXIT_FAILURE);
             }
-            FLAGS.max_depth = (int)val;
+            flages.max_depth = (int)val;
         } else if (arg[0] == '-') {
             fprintf(stderr, "error: unrecognized option '%s'\n", arg);
             fprintf(stderr, "Try '%s -h' for more information.\n", argv[0]);
@@ -274,15 +273,15 @@ const char *parseArgs(int argc, char *argv[]) {
 }
 
 void printFlags(void) {
-    printf("    \033[1mC Functions\033[0m         : \033[1m%s\033[0m\n", FLAGS.allow_c_functions ? "true" : "false");
-    printf("    \033[1mAllow Duplicates\033[0m    : \033[1m%s\033[0m\n", FLAGS.allow_duplicates ? "true" : "false");
-    printf("    \033[1mInclude Other Files\033[0m : \033[1m%s\033[0m (depth: %d)\n", FLAGS.include_files ? "true" : "false", FLAGS.max_depth);
-    printf("    \033[1mInclude Headers\033[0m     : \033[1m%s\033[0m\n", FLAGS.include_headers ? "true" : "false");
+    printf("    \033[1mC Functions\033[0m         : \033[1m%s\033[0m\n", flages.allow_c_functions ? "true" : "false");
+    printf("    \033[1mAllow Duplicates\033[0m    : \033[1m%s\033[0m\n", flages.allow_duplicates ? "true" : "false");
+    printf("    \033[1mInclude Other Files\033[0m : \033[1m%s\033[0m (depth: %d)\n", flages.include_files ? "true" : "false", flages.max_depth);
+    printf("    \033[1mInclude Headers\033[0m     : \033[1m%s\033[0m\n", flages.include_headers ? "true" : "false");
 }
 
 fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
     const char *filepath = parseArgs(argc, argv);
-    printFlags();
+    Fname = (char *)filepath;
 
     FILE *f = fopen(filepath, "r");
     if (f == NULL) {
@@ -307,7 +306,8 @@ fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
         fonctions[i]->size = 0;
         call_data.calls[i] = NULL;
         call_data.lines[i] = NULL;
-        list_fonctions_inside(fonctions[i]->name, f, names, &fonctions[i]->size, &call_data.calls[i], &call_data.lines[i]);
+        list_fonctions_inside(fonctions[i]->name, f, names, &fonctions[i]->size,
+                              &call_data.calls[i], &call_data.lines[i]);
     }
 
     fillFonctions(&call_data, fonctions, names, *nb_fonctions);
@@ -323,4 +323,32 @@ fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
 
     freeMidtern(&call_data, names, *nb_fonctions, f);
     return fonctions;
+}
+
+void get_header(fonction *fn) {
+    size_t size=strlen(Fname);
+    char * headername=malloc((size+1)*sizeof(char));
+    headername[size]='\0';
+    const char *last_slash = strrchr(Fname, '/');
+    const char *base = last_slash ? last_slash + 1 : Fname;
+    const char *ext = strrchr(base, '.');
+    size_t stop_idx = (ext && ext != base) ? (size_t)(ext - Fname) : size;
+
+    size_t i;
+    for (i = 0; i < stop_idx && i < size; i++) {
+        headername[i] = Fname[i];
+    }
+    headername[i]='.';
+    headername[i+1]='h';
+    
+    FILE *f = fopen(headername, "r");
+    if (f == NULL) {
+        fprintf(stderr, "you must give a valide source\n");
+        exit(EXIT_FAILURE);
+    }
+        
+    ls(f);
+    fclose(f);
+    free(headername);
+    
 }
