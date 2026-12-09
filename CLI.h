@@ -6,7 +6,7 @@
 #include <stdbool.h>
 
 typedef unsigned int uint;
-
+#define SIZE 256
 typedef struct CallData {
     char ***calls;
     size_t **lines;
@@ -17,6 +17,7 @@ typedef struct fonction {
     struct fonction **calls;
     size_t *lines;
     size_t size;
+    char * header;
 } fonction;
 
 typedef struct flags {

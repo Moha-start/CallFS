@@ -123,4 +123,6 @@ char **split_c_line(const char *line);
 
 
 int getIndex(char **names, size_t size, const char *name);
+uint classify_comment_line(const char *line);
+
 #endif /* STR_H */

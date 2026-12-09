@@ -16,7 +16,7 @@ flags flages = {
 char *Fname = NULL;
 
 void ls(FILE *f) {
-    char line[256];
+    char line[SIZE];
     while (fgets(line, sizeof(line), f) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
         printf("%s\n", line);
@@ -24,9 +24,9 @@ void ls(FILE *f) {
 }
 
 char **getFonctionNames(FILE *f, size_t *size) {
-    char **names = malloc(2 * 255 * sizeof(char *));
+    char **names = malloc(2 * SIZE * sizeof(char *));
     size_t last = 0;
-    char line[256];
+    char line[SIZE];
     uint indline = 0;
     while (fgets(line, sizeof(line), f) != NULL) {
         indline++;
@@ -101,11 +101,11 @@ void list_fonctions_inside(const char *name, FILE *f, char **names, size_t *size
     assert(out_lines);
     size_t indexLine = 0;
     rewind(f);
-    char line[256];
+    char line[SIZE];
     bool inside = false;
     bool found_header = false;
     int brace_depth = 0;
-    size_t fonctionssize = 256;
+    size_t fonctionssize = SIZE;
     char **fonctions = malloc(fonctionssize * sizeof(char *));
     size_t *lines = malloc(fonctionssize * sizeof(size_t));
     *size = 0;
@@ -178,6 +178,9 @@ void fillFonctions(CallData *call_data, fonction **fonctions, char **names, size
         curentfonction->calls = malloc(curentfonction->size * sizeof(fonction *));
         assert(curentfonction->calls);
         curentfonction->lines = call_data->lines[i];
+        if(flages.include_headers){
+            get_header(curentfonction);
+        }
 
         for (size_t j = 0; j < curentfonction->size; j++) {
             int index = getIndex(names, size, curentcalls[j]);
@@ -303,7 +306,11 @@ fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
         fonctions[i] = malloc(sizeof(fonction));
         assert(fonctions[i]);
         fonctions[i]->name = names[i];
+        fonctions[i]->calls = NULL;
+        fonctions[i]->lines = NULL;
         fonctions[i]->size = 0;
+        fonctions[i]->header = NULL;
+
         call_data.calls[i] = NULL;
         call_data.lines[i] = NULL;
         list_fonctions_inside(fonctions[i]->name, f, names, &fonctions[i]->size,
@@ -325,10 +332,67 @@ fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
     return fonctions;
 }
 
+static bool read_prev_line(FILE *f, char *buf, size_t size) {
+    long pos = ftell(f);
+    if (pos <= 0) return false;
+
+    /* Skip trailing newline right before current position */
+    long cur = pos - 1;
+    fseek(f, cur, SEEK_SET);
+    if (fgetc(f) == '\n') {
+        cur--;
+    }
+
+    /* Walk backward until we hit a '\n' or the start of the file */
+    while (cur >= 0) {
+        fseek(f, cur, SEEK_SET);
+        if (fgetc(f) == '\n') {
+            cur++; /* start of the previous line */
+            break;
+        }
+        if (cur == 0) break;
+        cur--;
+    }
+    if (cur < 0) cur = 0;
+
+    long line_start = cur;
+    fseek(f, line_start, SEEK_SET);
+    if (fgets(buf, (int)size, f) == NULL) return false;
+
+    buf[strcspn(buf, "\r\n")] = '\0';
+
+    /* Move file cursor back to line_start so the next call steps up further */
+    fseek(f, line_start, SEEK_SET);
+    return true;
+}
+
 void get_header(fonction *fn) {
-    size_t size=strlen(Fname);
-    char * headername=malloc((size+1)*sizeof(char));
-    headername[size]='\0';
+    if(strcmp("main",fn->name)==0){
+        const char *raw_doc =
+            "/**\n"
+            "- @brief Main entry point of the program.\n"
+            " *\n"
+            "- Optionally retrieves a file path from the command line and\n"
+            "- dynamically allocates the required memory via malloc to store the string.\n"
+            " *\n"
+            "- @param argc Number of command-line arguments passed (optional:\n"
+            "-             `int main(void)` may be used if no arguments are required).\n"
+            "- @param argv Array of command-line arguments (optional,\n"
+            "-             `argv[1]` is read only if provided).\n"
+            "- @return int `0` on success, `1` on memory allocation failure.\n"
+            " */";
+
+    size_t len = strlen(raw_doc);
+    char *doc_str = malloc(len + 1);
+    assert(doc_str);
+
+    memcpy(doc_str, raw_doc, len + 1);
+    fn->header=doc_str;
+    return;
+    }
+    size_t size = strlen(Fname);
+    char *headername = malloc((size + 3) * sizeof(char));
+    assert(headername);
     const char *last_slash = strrchr(Fname, '/');
     const char *base = last_slash ? last_slash + 1 : Fname;
     const char *ext = strrchr(base, '.');
@@ -338,17 +402,82 @@ void get_header(fonction *fn) {
     for (i = 0; i < stop_idx && i < size; i++) {
         headername[i] = Fname[i];
     }
-    headername[i]='.';
-    headername[i+1]='h';
-    
+    headername[i] = '.';
+    headername[i + 1] = 'h';
+    headername[i + 2] = '\0';
+
     FILE *f = fopen(headername, "r");
     if (f == NULL) {
         fprintf(stderr, "you must give a valide source\n");
+        free(headername);
         exit(EXIT_FAILURE);
     }
-        
-    ls(f);
+
+    char line[SIZE];
+    bool found = false;
+
+    while (!found && fgets(line, sizeof(line), f) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (classify_comment_line(line) != 0) {
+            continue;
+        }
+        char **word = split_c_line(line);
+        if (word != NULL) {
+            for (uint j = 0; word[j] != NULL; j++) {
+                if (strcmp(fn->name, word[j]) == 0) {
+                    found = true;
+                    break;
+                }
+            }
+            free_words(word);
+        }
+    }
+
+    if (!found) {
+        fn->header = NULL;
+    } else {
+        size_t last_size = strlen(line);
+        fn->header = malloc((last_size + 1) * sizeof(char));
+        assert(fn->header);
+        strcpy(fn->header, line);
+
+        char prev_line[SIZE];
+        read_prev_line(f, prev_line, sizeof(prev_line));
+
+        bool isopen = false;
+        while (read_prev_line(f, prev_line, sizeof(prev_line))) {
+            uint last_comment = classify_comment_line(prev_line);
+            const char *p = prev_line;
+            while (*p == ' ' || *p == '\t') p++;
+
+            bool is_block_start = (last_comment == 21);
+            bool is_block_end = (strncmp(p, "*/", 2) == 0 || last_comment == 51 ||
+                                 (!isopen && last_comment != 11 && !is_block_start && strstr(p, "*/") != NULL));
+
+            if (is_block_end) {
+                isopen = true;
+            } else if (!isopen && last_comment != 11 && !is_block_start) {
+                break;
+            }
+
+            size_t new_len = strlen(prev_line);
+            size_t old_len = strlen(fn->header);
+            char *temp = malloc(new_len + 1 + old_len + 1);
+            assert(temp != NULL);
+
+            strcpy(temp, prev_line);
+            strcat(temp, "\n");
+            strcat(temp, fn->header);
+            free(fn->header);
+            fn->header = temp;
+
+            if (is_block_start) {
+                isopen = false;
+                break;
+            }
+        }
+    }
+
     fclose(f);
     free(headername);
-    
 }

@@ -273,6 +273,37 @@ char **split_c_line(const char *line) {
     return result;
 }
 
+
+uint classify_comment_line(const char *line) {
+    size_t i = 0;
+
+    if (line == NULL) {
+        return 0;
+    }
+
+    while (line[i] == ' ' || line[i] == '\t') {
+        i++;
+    }
+
+    if (strncmp(&line[i], "//", 2) == 0) {
+        return 11; /* 11 % 10 == 1 */
+    }
+    if (strncmp(&line[i], "/*", 2) == 0) {
+        return 21; /* 21 % 10 == 1 */
+    }
+    if (line[i] == '*') {
+        return 31; /* 31 % 10 == 1 */
+    }
+    if (line[i] == '#') {
+        return 41; /* 41 % 10 == 1 */
+    }
+    if (strncmp(&line[i], "*/", 2) == 0) {
+        return 51; /* 51 % 10 == 5 */
+    }
+
+    return 0;
+}
+
 int getIndex(char **names, size_t size, const char *name) {
     for (size_t i = 0; i < size; i++) {
         if (names[i] == name) {

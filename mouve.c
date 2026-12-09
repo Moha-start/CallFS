@@ -2,21 +2,24 @@
 #include <string.h>
 #include <stdlib.h>
 #include "mouve.h"
+#include "CLI.h"
 
 void interactive_shell(fonction **fonctions, size_t size) {
     fonction *current = fonctions[size - 1];
-    fonction *stack[512];
+    fonction *stack[SIZE];
     int top = 0;
-    char line[256];
+    char line[SIZE];
     stack[top] = current;
     printf("\n=== \033[1;33mGraphe Interactif\033[0m ===\n");
     printf("Commandes :\n");
     printf("  \033[1mls\033[0m              : Lister les fonctions appelées\n");
     printf("  \033[1mls <numero>\033[0m     : Aperçu des sous-fonctions (1 niveau)\n");
-    printf("  \033[1mcd <numero>\033[0m     : Entrer dans une fonction\n");
     printf("  \033[1mcd ..\033[0m           : Revenir en arrière\n");
-    printf("  \033[1mline <numero>\033[0m   : Afficher à quelles lignes cette fonction est appelée\n");
+    printf("  \033[1mcd <numero>\033[0m     : Entrer dans une fonction\n");
     printf("  \033[1mline\033[0m            : Afficher à quelles lignes tous les fonction sont appelée\n");
+    printf("  \033[1mline <numero>\033[0m   : Afficher à quelles lignes cette fonction est appelée\n");
+    printf("  \033[1mman\033[0m             : Afficher le texte header de cette fonction\n");
+    printf("  \033[1mman <numero>\033[0m    : Affiche le texte header d'un fonction\n");
     printf("  \033[1mq/quit/exit\033[0m     : Quitter\n\n");
 
     while (true) {
@@ -26,7 +29,7 @@ void interactive_shell(fonction **fonctions, size_t size) {
         line[strcspn(line, "\n")] = 0;
         if (strlen(line) == 0) continue;
 
-        char cmd[256] = {0}, arg[256] = {0};
+        char cmd[SIZE] = {0}, arg[SIZE] = {0};
         sscanf(line, "%s %s", cmd, arg);
         if (strcmp(cmd, "exit") == 0 || strcmp(cmd, "quit") == 0 || strcmp(cmd, "q") == 0) {
             break;
@@ -72,6 +75,18 @@ void interactive_shell(fonction **fonctions, size_t size) {
             printf("%s\n", Fname);
             ls(f);
             fclose(f);
+        } else if (strcmp(cmd, "man") == 0) {
+            if (arg[0] == '\0') {
+                printf("%s\n", current->header ? current->header : "No documentation available.");
+            } else {
+                int index = atoi(arg);
+                if (index <= 0 || (size_t)index > current->size) {
+                    printf("you have giving a bad number\n");
+                } else {
+                    const char *doc = current->calls[index - 1]->header;
+                    printf("%s\n", doc ? doc : "No documentation available.");
+                }
+            }
         }
     }
 }
