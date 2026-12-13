@@ -13,6 +13,7 @@ add_executable(CallFS
     mouve.c
     CLI.c
     str.c
+    file.c
 )
 
 # Include headers (CallFS.h, str.h) from the current directory

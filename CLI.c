@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include "str.h"
 #include "CLI.h"
+#include "file.h"
 
 flags flages = {
     .include_headers = false,
@@ -47,6 +48,7 @@ char **getFonctionNames(FILE *f, size_t *size) {
             }
         }
     }
+    indline=indline+1;
     names = realloc(names, (last + 1) * sizeof(char *));
     names[last] = NULL;
     if (size != NULL) {
@@ -55,7 +57,7 @@ char **getFonctionNames(FILE *f, size_t *size) {
     return names;
 }
 
-static void free_words(char **words) {
+void free_words(char **words) {
     for (size_t i = 0; words[i] != NULL; i++) {
         free(words[i]);
     }
@@ -80,7 +82,7 @@ void trait_word(char *word, char **names, char ***fonctions, size_t **lines,size
     } else {
         char *fonc = existe_fonc(names, word);
 
-        if (fonc != NULL && !existe(*fonctions, fonc, *indexfonctions)) {
+        if (fonc != NULL && (flages.allow_duplicates || !existe(*fonctions, fonc, *indexfonctions))) {
             if (*indexfonctions >= *fonctionssize) {
                 *fonctionssize *= 2;
                 *fonctions = realloc(*fonctions, (*fonctionssize) * sizeof(char *));
@@ -197,7 +199,7 @@ void freeMidtern(CallData *call_data, char **names, size_t size, FILE *f) {
     free(call_data->calls);
     free(call_data->lines);
     free(names);
-    fclose(f);
+    CloseFile(f);
 }
 
 void freeFonctions(fonction **fonctions, size_t size) {
@@ -286,7 +288,7 @@ fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
     const char *filepath = parseArgs(argc, argv);
     Fname = (char *)filepath;
 
-    FILE *f = fopen(filepath, "r");
+    FILE *f = OpenFile(filepath, "r",false);
     if (f == NULL) {
         fprintf(stderr, "you must give a valide source\n");
         exit(EXIT_FAILURE);
@@ -390,26 +392,10 @@ void get_header(fonction *fn) {
     fn->header=doc_str;
     return;
     }
-    size_t size = strlen(Fname);
-    char *headername = malloc((size + 3) * sizeof(char));
-    assert(headername);
-    const char *last_slash = strrchr(Fname, '/');
-    const char *base = last_slash ? last_slash + 1 : Fname;
-    const char *ext = strrchr(base, '.');
-    size_t stop_idx = (ext && ext != base) ? (size_t)(ext - Fname) : size;
 
-    size_t i;
-    for (i = 0; i < stop_idx && i < size; i++) {
-        headername[i] = Fname[i];
-    }
-    headername[i] = '.';
-    headername[i + 1] = 'h';
-    headername[i + 2] = '\0';
-
-    FILE *f = fopen(headername, "r");
+    FILE *f = OpenFile(Fname, "r",true);
     if (f == NULL) {
         fprintf(stderr, "you must give a valide source\n");
-        free(headername);
         exit(EXIT_FAILURE);
     }
 
@@ -478,6 +464,5 @@ void get_header(fonction *fn) {
         }
     }
 
-    fclose(f);
-    free(headername);
+    CloseFile(f);
 }

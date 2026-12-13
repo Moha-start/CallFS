@@ -174,16 +174,17 @@ char **split_c_line(const char *line) {
         if (line[i] == '/' && line[i + 1] == '/') {
             break;
         }
-
-        // 1c. Ignorer les chaînes de caractères "..." et les caractères '...'
+        // 1c. Garder le contenu des chaînes "..." et caractères '...' comme un token
         if (line[i] == '"' || line[i] == '\'') {
             char quote = line[i++];
+            size_t start = i;
             while (line[i] != '\0' && line[i] != quote) {
                 if (line[i] == '\\' && line[i + 1] != '\0') {
                     i++;
                 }
                 i++;
             }
+            add_token(&result, &count, &capacity, line + start, i - start);
             if (line[i] == quote) {
                 i++;
             }

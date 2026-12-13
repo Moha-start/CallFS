@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "mouve.h"
 #include "CLI.h"
+#include "file.h"
 
 void interactive_shell(fonction **fonctions, size_t size) {
     fonction *current = fonctions[size - 1];
@@ -67,14 +68,14 @@ void interactive_shell(fonction **fonctions, size_t size) {
         } else if (strcmp(cmd, "cat") == 0) {
             printf("HELLO\n");
             assert(Fname);
-            FILE *f = fopen(Fname, "r");
+            FILE *f = OpenFile(Fname, "r", false);
             if (f == NULL) {
-                perror("fopen");
+                perror("OpenFile");
                 continue;
             }
             printf("%s\n", Fname);
             ls(f);
-            fclose(f);
+            CloseFile(f);
         } else if (strcmp(cmd, "man") == 0) {
             if (arg[0] == '\0') {
                 printf("%s\n", current->header ? current->header : "No documentation available.");
