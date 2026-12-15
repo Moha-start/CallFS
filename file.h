@@ -1,6 +1,15 @@
 #include "CLI.h"
 #include "str.h"
 
+
+typedef struct {
+    char **items;
+    int *depths;
+    size_t count;
+    size_t cap;
+} FileList;
+
+
 FILE *OpenFile(const char *name, const char *type, bool header);
 void CloseFile(FILE * f);
 FILE *FileCreate(char *filename, flags flag);

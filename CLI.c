@@ -207,9 +207,22 @@ void freeFonctions(fonction **fonctions, size_t size) {
         free(fonctions[i]->name);
         free(fonctions[i]->calls);
         free(fonctions[i]->lines);
+        free(fonctions[i]->header);
         free(fonctions[i]);
     }
     free(fonctions);
+}
+
+void cleanupTempFiles(void) {
+    if (Fname != NULL) {
+        DeleteFile(Fname);
+        free(Fname);
+        Fname = NULL;
+    }
+    if (flages.include_headers) {
+        char temp_h[] = "temp.h";
+        DeleteFile(temp_h);
+    }
 }
 
 void printHelp(const char *prog_name) {
@@ -286,9 +299,8 @@ void printFlags(void) {
 
 fonction **getListFonctions(int argc, char *argv[], size_t *nb_fonctions) {
     const char *filepath = parseArgs(argc, argv);
-    Fname = (char *)filepath;
 
-    FILE *f = OpenFile(filepath, "r",false);
+    FILE *f = FileCreate((char *)filepath, flages);
     if (f == NULL) {
         fprintf(stderr, "you must give a valide source\n");
         exit(EXIT_FAILURE);

@@ -78,7 +78,7 @@ uint includedFiles(char *filename, char **list, uint size, uint listIndex, bool 
         return listIndex;
     }
 
-    // Add the starting file at index 0 (applying the is_c rule)
+    // Add the starting file at index 0 (applying the is_c / header rule)
     if (listIndex == 0 && size > 0) {
         char start_name[SIZE];
         int written = snprintf(start_name, sizeof(start_name), "%s", filename);
@@ -86,6 +86,8 @@ uint includedFiles(char *filename, char **list, uint size, uint listIndex, bool 
             size_t len = (size_t)written;
             if (is_c && len >= 2 && start_name[len - 2] == '.' && start_name[len - 1] == 'h') {
                 start_name[len - 1] = 'c';
+            } else if (!is_c && len >= 2 && start_name[len - 2] == '.' && start_name[len - 1] == 'c') {
+                start_name[len - 1] = 'h';
             }
             if (strcopy(list, listIndex, start_name, len - 1, len)) {
                 listIndex++;
@@ -102,13 +104,11 @@ uint includedFiles(char *filename, char **list, uint size, uint listIndex, bool 
     while (fgets(line, sizeof(line), f) != NULL) {
         line[strcspn(line, "\r\n")] = '\0';
 
-        // Skip leading whitespace
         char *p = line;
         while (isspace((unsigned char)*p)) {
             p++;
         }
 
-        // Skip empty lines, comments, and anything that isn't a preprocessor line
         if (*p != '#') {
             continue;
         }
@@ -120,7 +120,6 @@ uint includedFiles(char *filename, char **list, uint size, uint listIndex, bool 
                 word_size++;
             }
 
-            // Verify it is specifically `#include "file.h"` (tokens: "#", "include", "file.h")
             if (word_size == 3 && strcmp(word[0], "#") == 0 && strcmp(word[1], "include") == 0) {
                 size_t len = strlen(word[2]);
                 if (len > 0 && listIndex < size) {
@@ -170,89 +169,245 @@ char *get_path(const char *filename) {
     return path;
 }
 
-
-FILE *FileCreate(char *filename, flags flag) {
-    assert(filename);
-    const char *ext = get_extension(filename);
-    char tempname[SIZE];
-
-    int written = snprintf(tempname, sizeof(tempname), "temp%s", ext ? ext : "");
-    if (written < 0 || (size_t)written >= sizeof(tempname)) {
-        return NULL;
-    }
-
-    free(Fname);
-    size_t len = strlen(tempname) + 1;
-    Fname = malloc(len);
-    if (!Fname) {
-        return NULL;
-    }
-    memcpy(Fname, tempname, len);
-
-    // Open in "w+" so the caller can rewind() and read from it after creation
-    FILE *f_temp = OpenFile(tempname, "w+", false);
-
-    if (!flag.include_files) {
-        FILE *forg = OpenFile(filename, "r", false);
-        char line[SIZE];
-        while (fgets(line, sizeof(line), forg) != NULL) {
-            fputs(line, f_temp);
-        }
-        CloseFile(forg);
-        rewind(f_temp);
-        return f_temp;
-    }
-
-    uint cap = flag.max_depth > 0 ? (uint)flag.max_depth : 32;
-    char **filenames = malloc(cap * sizeof(char *));
-    assert(filenames);
-
-    uint lastused = includedFiles(filename, filenames, cap, 0, true);
-    char *path = get_path(filename);
-
-    for (uint i = 0; i < lastused; i++) {
-        char *full_name = NULL;
-        bool allocated_full = false;
-
-        if (path == NULL || i == 0) {
-            full_name = filenames[i];
-        } else {
-            size_t path_len = strlen(path);
-            size_t name_len = strlen(filenames[i]);
-            size_t size = path_len + name_len;
-            full_name = malloc((size + 1) * sizeof(char));
-            assert(full_name);
-            memcpy(full_name, path, path_len);
-            memcpy(full_name + path_len, filenames[i], name_len);
-            full_name[size] = '\0';
-            allocated_full = true;
-        }
-
-        // Use fopen() directly so header-only modules (without a .c file) are skipped safely
-        FILE *forg = fopen(full_name, "r");
-        if (forg) {
-            char line[SIZE];
-            while (fgets(line, sizeof(line), forg) != NULL) {
-                fputs(line, f_temp);
-            }
-            fputc('\n', f_temp);
-            CloseFile(forg);
-        }
-
-        if (allocated_full) {
-            free(full_name);
-        }
-        free(filenames[i]);
-    }
-
-    free(path);
-    free(filenames);
-    rewind(f_temp);
-    return f_temp;
-}
 void DeleteFile(char * name){
     assert(name);
     if(remove(name)!=0){
         fprintf(stderr,"the diletion was bad\n");
     }
+}
+
+
+static void file_list_init(FileList *list) {
+    list->items = NULL;
+    list->depths = NULL;
+    list->count = 0;
+    list->cap = 0;
+}
+
+static bool file_list_contains(const FileList *list, const char *path) {
+    for (size_t i = 0; i < list->count; i++) {
+        if (strcmp(list->items[i], path) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool file_list_add(FileList *list, const char *path, int depth) {
+    if (!path || file_list_contains(list, path)) {
+        return false;
+    }
+    if (list->count >= list->cap) {
+        size_t new_cap = list->cap == 0 ? 16 : list->cap * 2;
+        char **new_items = realloc(list->items, new_cap * sizeof(char *));
+        int *new_depths = realloc(list->depths, new_cap * sizeof(int));
+        assert(new_items && new_depths);
+        list->items = new_items;
+        list->depths = new_depths;
+        list->cap = new_cap;
+    }
+    size_t len = strlen(path) + 1;
+    char *copy = malloc(len);
+    assert(copy);
+    memcpy(copy, path, len);
+    list->items[list->count] = copy;
+    list->depths[list->count] = depth;
+    list->count++;
+    return true;
+}
+
+static void file_list_free(FileList *list) {
+    for (size_t i = 0; i < list->count; i++) {
+        free(list->items[i]);
+    }
+    free(list->items);
+    free(list->depths);
+    list->items = NULL;
+    list->depths = NULL;
+    list->count = 0;
+    list->cap = 0;
+}
+
+static char *replace_ext(const char *path, char new_ext) {
+    size_t len = strlen(path);
+    if (len < 2 || path[len - 2] != '.' || (path[len - 1] != 'c' && path[len - 1] != 'h')) {
+        return NULL;
+    }
+    char *res = malloc(len + 1);
+    assert(res);
+    memcpy(res, path, len + 1);
+    res[len - 1] = new_ext;
+    return res;
+}
+
+static char *join_path(const char *dir, const char *rel) {
+    if (!dir || rel[0] == '/' || rel[0] == '\\') {
+        size_t len = strlen(rel) + 1;
+        char *res = malloc(len);
+        assert(res);
+        memcpy(res, rel, len);
+        return res;
+    }
+    size_t dir_len = strlen(dir);
+    size_t rel_len = strlen(rel);
+    char *res = malloc(dir_len + rel_len + 1);
+    assert(res);
+    memcpy(res, dir, dir_len);
+    memcpy(res + dir_len, rel, rel_len + 1);
+    return res;
+}
+
+static bool extract_local_include(const char *line, char *out, size_t out_size) {
+    const char *p = line;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p != '#') return false;
+    p++;
+    while (isspace((unsigned char)*p)) p++;
+    if (strncmp(p, "include", 7) != 0) return false;
+    p += 7;
+    if (*p != '"' && !isspace((unsigned char)*p)) return false;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p != '"') return false;
+    p++;
+
+    const char *end = strchr(p, '"');
+    if (!end || end == p) return false;
+
+    size_t len = (size_t)(end - p);
+    if (len >= out_size) return false;
+    memcpy(out, p, len);
+    out[len] = '\0';
+    return true;
+}
+
+static void collect_files(const char *start_file, flags flag, FileList *c_files, FileList *h_files) {
+    FileList queue;
+    file_list_init(&queue);
+
+    file_list_add(c_files, start_file, 0);
+    file_list_add(&queue, start_file, 0);
+
+    if (flag.include_headers) {
+        char *start_h = replace_ext(start_file, 'h');
+        if (start_h) {
+            FILE *probe = fopen(start_h, "r");
+            if (probe) {
+                CloseFile(probe);
+                file_list_add(h_files, start_h, 0);
+                file_list_add(&queue, start_h, 0);
+            }
+            free(start_h);
+        }
+    }
+
+    for (size_t q = 0; q < queue.count; q++) {
+        if (!flag.include_files && !flag.include_headers) {
+            break;
+        }
+
+        int cur_depth = queue.depths[q];
+        if (flag.max_depth > 0 && cur_depth >= flag.max_depth) {
+            continue;
+        }
+
+        const char *cur_file = queue.items[q];
+        FILE *f = fopen(cur_file, "r");
+        if (!f) {
+            continue;
+        }
+
+        char *dir = get_path(cur_file);
+        char line[SIZE];
+        char inc_name[SIZE];
+
+        while (fgets(line, sizeof(line), f) != NULL) {
+            if (!extract_local_include(line, inc_name, sizeof(inc_name))) {
+                continue;
+            }
+
+            char *full_inc = join_path(dir, inc_name);
+            int next_depth = cur_depth + 1;
+            const char *inc_ext = get_extension(full_inc);
+            bool inc_is_h = (inc_ext != NULL && strcmp(inc_ext, ".h") == 0);
+
+            if (flag.include_headers && inc_is_h) {
+                file_list_add(h_files, full_inc, next_depth);
+            }
+            file_list_add(&queue, full_inc, next_depth);
+
+            if (flag.include_files) {
+                char *c_twin = replace_ext(full_inc, 'c');
+                if (c_twin) {
+                    FILE *probe = fopen(c_twin, "r");
+                    if (probe) {
+                        CloseFile(probe);
+                        file_list_add(c_files, c_twin, next_depth);
+                        file_list_add(&queue, c_twin, next_depth);
+                    }
+                    free(c_twin);
+                } else {
+                    file_list_add(c_files, full_inc, next_depth);
+                }
+            }
+
+            free(full_inc);
+        }
+
+        free(dir);
+        CloseFile(f);
+    }
+
+    file_list_free(&queue);
+}
+
+static void copy_list_to_file(FILE *f_temp, const FileList *list) {
+    char line[SIZE];
+    for (size_t i = 0; i < list->count; i++) {
+        FILE *forg = fopen(list->items[i], "r");
+        //fprintf(stderr, "[temp] %s -> %s\n", list->items[i], forg ? "OK" : "FAILED");
+        if (!forg) {
+            continue;
+        }
+        while (fgets(line, sizeof(line), forg) != NULL) {
+            fputs(line, f_temp);
+        }
+        fputc('\n', f_temp);
+        CloseFile(forg);
+    }
+}
+
+FILE *FileCreate(char *filename, flags flag) {
+    assert(filename);
+
+    FILE *check = OpenFile(filename, "r", false);
+    CloseFile(check);
+
+    const char *temp_c = "temp.c";
+    free(Fname);
+    size_t len = strlen(temp_c) + 1;
+    Fname = malloc(len);
+    if (!Fname) {
+        return NULL;
+    }
+    memcpy(Fname, temp_c, len);
+
+    FileList c_files, h_files;
+    file_list_init(&c_files);
+    file_list_init(&h_files);
+    collect_files(filename, flag, &c_files, &h_files);
+
+    FILE *f_temp = OpenFile(temp_c, "w+", false);
+    copy_list_to_file(f_temp, &c_files);
+    fflush(f_temp);
+    rewind(f_temp);
+
+    if (flag.include_headers) {
+        FILE *f_temp_h = OpenFile("temp.h", "w", false);
+        copy_list_to_file(f_temp_h, &h_files);
+        CloseFile(f_temp_h);
+    }
+
+    file_list_free(&c_files);
+    file_list_free(&h_files);
+    return f_temp;
 }

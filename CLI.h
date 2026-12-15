@@ -160,6 +160,6 @@ void printFlags(void);
  */
 void get_header(fonction *fn);
 
-
+void cleanupTempFiles(void);
 void free_words(char **words);
 #endif /* CLI_H */
