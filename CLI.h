@@ -1,34 +1,55 @@
+/**
+ * @file CLI.h
+ * @brief Core data structures, CLI argument parsing, and call-graph construction utilities.
+ */
+
 #ifndef CLI_H
 #define CLI_H
 
 #include <stdio.h>
 #include <stdbool.h>
 
+/** @brief Convenience alias for unsigned int. */
 typedef unsigned int uint;
+
+/** @brief Default buffer and initial array capacity size. */
 #define SIZE 256
 
+/**
+ * @brief Intermediate storage for parsed function calls and their line numbers
+ *        before pointer linking.
+ */
 typedef struct CallData {
-    char ***calls;
-    size_t **lines;
+    char ***calls;   /**< Array of NULL-terminated called function name lists per function. */
+    size_t **lines;  /**< Array of call line-number arrays corresponding to `calls`. */
 } CallData;
 
+/**
+ * @brief Node representing a C function in the call graph.
+ */
 typedef struct fonction {
-    char *name;
-    struct fonction **calls;
-    size_t *lines;
-    size_t size;
-    char *header;
+    char *name;               /**< Dynamically allocated function name. */
+    struct fonction **calls;  /**< Array of pointers to functions called by this function. */
+    size_t *lines;            /**< Line numbers corresponding to each entry in `calls`. */
+    size_t size;              /**< Number of recorded calls in `calls` and `lines`. */
+    char *header;             /**< Extracted header declaration and doc-comment, or NULL. */
 } fonction;
 
+/**
+ * @brief Configuration flags populated from command-line options.
+ */
 typedef struct flags {
-    bool include_headers;
-    bool include_files;
-    bool allow_duplicates;
-    bool allow_c_functions;
-    int max_depth;
+    bool include_headers;    /**< Whether to extract documentation from `.h` files (`-H`). */
+    bool include_files;      /**< Whether to include locally referenced files (`-i`). */
+    bool allow_duplicates;   /**< Whether to keep duplicate calls to the same function (`-D`). */
+    bool allow_c_functions;  /**< Whether to include standard C library functions (`-c`). */
+    int max_depth;           /**< Maximum include recursion depth (`-d`), or `-1` for unlimited. */
 } flags;
 
+/** @brief Global CLI configuration flags. */
 extern flags flages;
+
+/** @brief Path to the active source file being analyzed (e.g., `"temp.c"`). */
 extern char *Fname;
 
 /**
@@ -42,7 +63,8 @@ void ls(FILE *f);
  * @brief Checks if a token matches a known function name and records its call and line number.
  *
  * Recursively unwraps parenthesized expressions and appends matched function names
- * and their line numbers to dynamic arrays if not already present.
+ * and their line numbers to dynamic arrays if not already present (or always when
+ * `flages.allow_duplicates` is enabled).
  *
  * @param word            The token or parenthesized expression to evaluate.
  * @param names           NULL-terminated array of known function names.
@@ -68,6 +90,9 @@ char **getFonctionNames(FILE *f, size_t *size);
 
 /**
  * @brief Frees all memory allocated for an array of `fonction` structures.
+ *
+ * Releases each function's name, calls array, lines array, header documentation,
+ * the `fonction` struct itself, and the top-level array.
  *
  * @param fonctions Array of pointers to `fonction` structs to free.
  * @param size      Number of elements in the `fonctions` array.
@@ -116,8 +141,9 @@ void fillFonctions(CallData *call_data, fonction **fonctions, char **names, size
 /**
  * @brief Parses CLI arguments and builds the complete function call graph for a C source file.
  *
- * Coordinates argument parsing, function discovery, call extraction, graph linking,
- * and moves `main` (if present) to the end of the returned array.
+ * Coordinates argument parsing, temporary file creation, function discovery,
+ * call extraction, graph linking, and moves `main` (if present) to the end of
+ * the returned array.
  *
  * @param argc          Argument count from `main`.
  * @param argv          Argument vector from `main`.
@@ -160,6 +186,22 @@ void printFlags(void);
  */
 void get_header(fonction *fn);
 
+/**
+ * @brief Deletes generated temporary files and frees the global `Fname` buffer.
+ *
+ * Removes the temporary source file tracked by `Fname` (and `"temp.h"` if
+ * `flages.include_headers` is enabled) and resets `Fname` to NULL.
+ */
 void cleanupTempFiles(void);
+
+/**
+ * @brief Frees a NULL-terminated array of dynamically allocated strings.
+ *
+ * Iterates through `words`, frees each non-NULL string element, and then frees
+ * the array pointer itself.
+ *
+ * @param words NULL-terminated array of heap-allocated strings to free.
+ */
 void free_words(char **words);
+
 #endif /* CLI_H */

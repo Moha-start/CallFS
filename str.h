@@ -4,7 +4,8 @@
  *
  * Provides helper functions for validating identifier characters, checking
  * strings against C keywords/standard library symbols and string arrays,
- * copying unique substrings, and tokenizing lines of C source code.
+ * copying unique substrings, tokenizing lines of C source code, and classifying
+ * comment or preprocessor lines.
  */
 
 #ifndef STR_H
@@ -16,6 +17,7 @@
 // @../mouve.h
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /** @brief Convenience alias for unsigned int used across string utilities. */
 typedef unsigned int uint;
@@ -32,7 +34,6 @@ typedef unsigned int uint;
  *         with "//" or @p phrase[@p ind] is not a valid identifier character.
  */
 uint sizeword(char *phrase, int ind);
-
 
 /**
  * @brief Checks whether a character is valid in a C identifier.
@@ -87,12 +88,12 @@ char *existe_fonc(char **list, char *word);
  *
  * @note Terminates the program with EXIT_FAILURE if memory allocation fails.
  *
- * @param names Array of strings where the new substring will be stored.
- * @param last  Index in @p names at which to store the new substring (also the
- *              count of existing entries checked by existe()).
+ * @param names  Array of strings where the new substring will be stored.
+ * @param last   Index in @p names at which to store the new substring (also the
+ *               count of existing entries checked by existe()).
  * @param phrase Source string from which to extract the substring.
- * @param ind   Inclusive ending index of the substring in @p phrase.
- * @param size  Length of the substring to extract.
+ * @param ind    Inclusive ending index of the substring in @p phrase.
+ * @param size   Length of the substring to extract.
  * @return true if the substring was unique and stored at `names[last]`,
  *         false if it already existed (or was a built-in C token).
  */
@@ -103,9 +104,11 @@ bool strcopy(char **names, uint last, char *phrase, uint ind, uint size);
  *
  * Tokenizes @p line according to the following rules:
  * - Whitespace (spaces, tabs, newlines) is skipped between tokens.
+ * - Single-line comments (`//...`) terminate scanning for the rest of the line.
+ * - String (`"..."`) and character (`'...'`) literal contents are extracted as single tokens.
  * - Parenthesized groups `(...)` (including nested parentheses) are kept
  *   together as a single token.
- * - Structural characters `{`, `}`, and `;` are isolated as individual tokens.
+ * - Structural characters `{`, `}`, `;`, and unmatched `)` are isolated as individual tokens.
  * - Identifiers, types, and keywords are grouped together with any immediately
  *   following pointer asterisks `*` (even if separated by whitespace, e.g.,
  *   `"char **"`).
@@ -121,8 +124,34 @@ bool strcopy(char **names, uint last, char *phrase, uint ind, uint size);
  */
 char **split_c_line(const char *line);
 
-
+/**
+ * @brief Finds the index of a string pointer within an array of function names.
+ *
+ * Compares entries by pointer identity (`names[i] == name`) rather than string
+ * contents, matching pointers previously returned by existe_fonc().
+ *
+ * @param names Array of function name pointers to search.
+ * @param size  Number of elements in @p names.
+ * @param name  Pointer to locate in @p names.
+ * @return int  0-based index of the matching entry, or `-1` if not found.
+ */
 int getIndex(char **names, size_t size, const char *name);
+
+/**
+ * @brief Classifies whether a line begins with a comment or preprocessor marker.
+ *
+ * Skips leading spaces and horizontal tabs, then inspects the leading prefix
+ * of @p line and returns a numeric classification code:
+ * - `11` for single-line comments (`//`)
+ * - `21` for block-comment openings (slash-asterisk)
+ * - `31` for block-comment continuation lines (`*`)
+ * - `41` for preprocessor directives (`#`)
+ * - `51` for block-comment closings (asterisk-slash)
+ * - `0`  for NULL or standard code lines
+ *
+ * @param line Null-terminated line of text to classify.
+ * @return uint Classification code (`0`, `11`, `21`, `31`, `41`, or `51`).
+ */
 uint classify_comment_line(const char *line);
 
 #endif /* STR_H */
